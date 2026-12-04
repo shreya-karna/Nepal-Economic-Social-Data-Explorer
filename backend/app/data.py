@@ -18,6 +18,10 @@ def validate(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
     missing = REQUIRED - set(df.columns)
     if missing:
         raise DataError(f"Missing columns: {sorted(missing)}")
+    if df["indicator_id"].isna().any() or df["period"].isna().any():
+        raise DataError("indicator_id and period are required for every observation")
+    if df["indicator_id"].astype(str).str.strip().eq("").any() or df["period"].astype(str).str.strip().eq("").any():
+        raise DataError("indicator_id and period cannot be blank")
     if df.duplicated(["indicator_id", "period"]).any():
         raise DataError("Duplicate observations for the same indicator and period")
 
@@ -35,7 +39,10 @@ def validate(df: pd.DataFrame, meta: dict) -> pd.DataFrame:
     df = df.copy()
     df["value"] = pd.to_numeric(df["value"], errors="coerce")
     try:
-        df["start_year"] = pd.to_numeric(df["start_year"], errors="raise").astype(int)
+        years = pd.to_numeric(df["start_year"], errors="raise")
+        if years.isna().any() or (years % 1 != 0).any():
+            raise ValueError("year values must be whole numbers")
+        df["start_year"] = years.astype(int)
     except (TypeError, ValueError) as error:
         raise DataError("start_year must contain valid whole-number years") from error
     return df
@@ -74,13 +81,18 @@ def observations(df, indicator_id, start_year=None, end_year=None):
 
 def summarize(obs, unit):
     """Descriptive statistics. Percent change / CAGR are omitted when undefined."""
+    base = {
+        "n": len(obs),
+        "has_approximate": any(item["confidence"] == "approximate" for item in obs),
+        "has_derived": any(item["confidence"] == "derived" for item in obs),
+    }
     if len(obs) < 2:
-        return {"n": len(obs)}
+        return base
     first, last = obs[0], obs[-1]
     span = last["year"] - first["year"]
     peak = max(obs, key=lambda item: item["value"])
     out = {
-        "n": len(obs),
+        **base,
         "first": first,
         "last": last,
         "change_abs": round(last["value"] - first["value"], 4),
@@ -88,8 +100,6 @@ def summarize(obs, unit):
         if first["value"] != 0 else None,
         "cagr_pct": None,
         "peak": peak,
-        "has_approximate": any(item["confidence"] == "approximate" for item in obs),
-        "has_derived": any(item["confidence"] == "derived" for item in obs),
     }
     if unit != "%" and first["value"] > 0 and last["value"] > 0 and span > 0:
         out["cagr_pct"] = round(
