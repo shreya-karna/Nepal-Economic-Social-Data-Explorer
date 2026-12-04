@@ -40,17 +40,39 @@ def test_missing_value_is_not_zero():
 
 
 def test_summary_zero_denominator():
-    obs = [{"period": "a", "year": 2020, "value": 0.0, "confidence": "verified"},
-           {"period": "b", "year": 2021, "value": 5.0, "confidence": "verified"}]
-    s = d.summarize(obs, "Rs bn")
-    assert s["change_pct"] is None and s["cagr_pct"] is None and s["change_abs"] == 5.0
+    obs = [
+        {"period": "a", "year": 2020, "value": 0.0, "confidence": "verified"},
+        {"period": "b", "year": 2021, "value": 5.0, "confidence": "verified"},
+    ]
+    summary = d.summarize(obs, "Rs bn")
+    assert summary["change_pct"] is None and summary["cagr_pct"] is None
+    assert summary["change_abs"] == 5.0
 
 
 def test_cagr():
-    obs = [{"period": "a", "year": 2020, "value": 100.0, "confidence": "verified"},
-           {"period": "b", "year": 2022, "value": 121.0, "confidence": "verified"}]
+    obs = [
+        {"period": "a", "year": 2020, "value": 100.0, "confidence": "verified"},
+        {"period": "b", "year": 2022, "value": 121.0, "confidence": "verified"},
+    ]
     assert d.summarize(obs, "Rs bn")["cagr_pct"] == 10.0
 
 
 def test_single_observation():
-    assert d.summarize([{"period": "a", "year": 2020, "value": 1.0, "confidence": "verified"}], "%") == {"n": 1}
+    observation = {"period": "a", "year": 2020, "value": 1.0, "confidence": "verified"}
+    assert d.summarize([observation], "%") == {"n": 1}
+
+
+def test_derived_values_are_not_labelled_approximate():
+    obs = [
+        {"period": "a", "year": 2020, "value": 100.0, "confidence": "derived"},
+        {"period": "b", "year": 2021, "value": 110.0, "confidence": "verified"},
+    ]
+    summary = d.summarize(obs, "Rs bn")
+    assert summary["has_derived"] is True
+    assert summary["has_approximate"] is False
+
+
+def test_unknown_confidence_rejected():
+    df = frame([("x", "2020", 2020, 1, "guess")])
+    with pytest.raises(d.DataError):
+        d.validate(df, META)
