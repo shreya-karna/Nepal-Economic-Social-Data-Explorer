@@ -57,9 +57,10 @@ def test_cagr():
     assert d.summarize(obs, "Rs bn")["cagr_pct"] == 10.0
 
 
-def test_single_observation():
-    observation = {"period": "a", "year": 2020, "value": 1.0, "confidence": "verified"}
-    assert d.summarize([observation], "%") == {"n": 1}
+def test_single_observation_keeps_confidence_flags():
+    observation = {"period": "a", "year": 2020, "value": 1.0, "confidence": "approximate"}
+    summary = d.summarize([observation], "%")
+    assert summary == {"n": 1, "has_approximate": True, "has_derived": False}
 
 
 def test_derived_values_are_not_labelled_approximate():
